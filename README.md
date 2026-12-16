@@ -27,7 +27,7 @@ v1 covers companies, agents, assets, vulnerabilities, problems, and risk score (
 
 Destructive tools are **off** unless `CONNECTSECURE_ENABLE_DESTRUCTIVE=true`.
 
-Jev (TypeSafe) tiers: see `tiers/connectsecure-jev-tiers.json`. Until Jev runs, every tool is `pending-jev` — design’s admin pre-assignment for writes/destructive tools is **not** applied.
+Jev (TypeSafe) tiers: see `tiers/connectsecure-jev-tiers.json` (`classified-jev`, model `jev-latest`, 2026-12-16). Design’s admin pre-assignment was not used; Jev ratings are authoritative for catalog/`VENDOR_TOOL_CONFIG`.
 
 ## Develop
 

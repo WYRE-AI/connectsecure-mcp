@@ -1,179 +1,207 @@
 {
   "vendor": "connectsecure",
-  "status": "pending-jev",
-  "reason": "TYPESAFE_API_KEY / Jev (TypeSafe System One) was not reachable in this environment (Infisical unavailable; no TYPESAFE_API_KEY bound). Tools are listed with operational HTTP-method tiers for MCP annotations only; Jev classification was not guessed. Design pre-assignment of write/destructive tools to admin was NOT applied.",
-  "jev_model": null,
+  "status": "classified-jev",
+  "jev_model": "jev-latest",
+  "classified_at": "2026-12-16",
+  "method": "Jev (TypeSafe System One) jev-latest on tool names and descriptions only (2026-12-16). Design admin pre-assignment was not used; these ratings replace pending-jev.",
   "design_ref": "WYRE-AI/conduit#2960 @ d6236061 (design-docs/connectsecure-cybercns.md)",
+  "low_confidence": [
+    {
+      "name": "connectsecure_get_asset_view",
+      "jev_tier": "admin",
+      "confidence": 0.26
+    },
+    {
+      "name": "connectsecure_external_scan",
+      "jev_tier": "admin",
+      "confidence": 0.34
+    },
+    {
+      "name": "connectsecure_list_asset_view",
+      "jev_tier": "read",
+      "confidence": 0.43
+    },
+    {
+      "name": "connectsecure_query_assets",
+      "jev_tier": "read",
+      "confidence": 0.43
+    },
+    {
+      "name": "connectsecure_query_asset_stats",
+      "jev_tier": "admin",
+      "confidence": 0.48
+    }
+  ],
   "tools": [
     {
       "name": "connectsecure_list_companies",
       "endpoint": "GET /r/company/companies",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "read",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_get_company",
       "endpoint": "GET /r/company/companies/{id}",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "read",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_list_company_stats",
       "endpoint": "GET /r/company/company_stats",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "read",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_list_agents",
       "endpoint": "GET /r/company/agents",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "read",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_get_agent",
       "endpoint": "GET /r/company/agents/{id}",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "read",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_list_asset_view",
       "endpoint": "GET /r/asset/asset_view",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "read",
+      "jev_status": "ok",
+      "jev_confidence": 0.43
     },
     {
       "name": "connectsecure_get_asset_view",
       "endpoint": "GET /r/asset/asset_view/{id}",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "admin",
+      "jev_status": "ok",
+      "jev_confidence": 0.26
     },
     {
       "name": "connectsecure_query_assets",
       "endpoint": "GET /r/report_queries/assets",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "read",
+      "jev_status": "ok",
+      "jev_confidence": 0.43
     },
     {
       "name": "connectsecure_query_asset_stats",
       "endpoint": "GET /r/report_queries/asset_stats",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "admin",
+      "jev_status": "ok",
+      "jev_confidence": 0.48
     },
     {
       "name": "connectsecure_query_vulnerabilities_details",
       "endpoint": "GET /r/report_queries/vulnerabilities_details",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "admin",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_query_asset_wise_vulnerabilities",
       "endpoint": "GET /r/report_queries/asset_wise_vulnerabilities",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "admin",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_query_problems_summary",
       "endpoint": "GET /r/report_queries/problems_summary",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "admin",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_query_sw_problems_remediations",
       "endpoint": "GET /r/report_queries/sw_problems_remediations_view",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "admin",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_query_risk_score",
       "endpoint": "GET /r/report_queries/risk_score",
       "operational_tier": "read",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev"
+      "jev_tier": "admin",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_save_company",
       "endpoint": "POST /w/company/companies",
       "operational_tier": "write",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin; not applied pending Jev."
+      "jev_tier": "write",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_save_discovery_settings",
       "endpoint": "POST /w/company/discovery_settings",
       "operational_tier": "write",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin; not applied pending Jev."
+      "jev_tier": "write",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_save_scheduler",
       "endpoint": "POST /w/company/scheduler",
       "operational_tier": "write",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin; not applied pending Jev."
+      "jev_tier": "write",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_external_scan",
       "endpoint": "POST /w/company/external_scan",
       "operational_tier": "write",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin; not applied pending Jev."
+      "jev_tier": "admin",
+      "jev_status": "ok",
+      "jev_confidence": 0.34
     },
     {
       "name": "connectsecure_save_suppress_vulnerability",
       "endpoint": "POST /w/asset/suppress_vulnerability",
       "operational_tier": "write",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin; not applied pending Jev."
+      "jev_tier": "write",
+      "jev_status": "ok"
     },
     {
       "name": "connectsecure_delete_company",
       "endpoint": "DELETE /d/company/companies/{id}",
       "operational_tier": "destructive",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin+destructive; admin not applied pending Jev. Default off via CONNECTSECURE_ENABLE_DESTRUCTIVE."
+      "jev_tier": "admin",
+      "jev_status": "ok",
+      "note": "CONNECTSECURE_ENABLE_DESTRUCTIVE default-off gate unchanged."
     },
     {
       "name": "connectsecure_delete_suppress_vulnerability",
       "endpoint": "DELETE /d/asset/suppress_vulnerability/{id}",
       "operational_tier": "destructive",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin+destructive; admin not applied pending Jev. Default off via CONNECTSECURE_ENABLE_DESTRUCTIVE."
+      "jev_tier": "write",
+      "jev_status": "ok",
+      "note": "CONNECTSECURE_ENABLE_DESTRUCTIVE default-off gate unchanged."
     },
     {
       "name": "connectsecure_reset_agents",
       "endpoint": "POST /w/company/reset_agents",
       "operational_tier": "destructive",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin+destructive; admin not applied pending Jev. Default off via CONNECTSECURE_ENABLE_DESTRUCTIVE."
+      "jev_tier": "admin",
+      "jev_status": "ok",
+      "note": "CONNECTSECURE_ENABLE_DESTRUCTIVE default-off gate unchanged."
     },
     {
       "name": "connectsecure_remove_schedule",
       "endpoint": "POST /w/company/remove_schedule",
       "operational_tier": "destructive",
-      "jev_tier": "pending-jev",
-      "jev_status": "pending-jev",
-      "design_note": "Design suggested admin+destructive; admin not applied pending Jev. Default off via CONNECTSECURE_ENABLE_DESTRUCTIVE."
+      "jev_tier": "write",
+      "jev_status": "ok",
+      "note": "CONNECTSECURE_ENABLE_DESTRUCTIVE default-off gate unchanged."
     }
   ],
   "excluded_sensitive": [
