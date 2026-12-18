@@ -15,6 +15,7 @@ import {
   TOOL_TIERS_HEADER,
   type AuthMode,
 } from './config.js';
+import { withRequestSecrets } from './redact.js';
 import { verifyS2sHeader, S2S_HEADER } from './s2s-verify.js';
 import { createServer } from './server.js';
 import { getDefaultToolset, toolsetForTiers } from './tools/index.js';
@@ -276,7 +277,7 @@ export async function startHttpServer(config: HttpConfig = resolveHttpConfig()):
         await runWithCredentials(creds, () => handle(tierResult.tiers));
         return;
       }
-      await handle(tierResult.tiers);
+      await withRequestSecrets(() => handle(tierResult.tiers));
     } catch (err) {
       logger.error('Unhandled MCP request error', { errorType: err instanceof Error ? err.constructor.name : typeof err });
       sendJson(res, 500, { jsonrpc: '2.0', error: { code: -32603, message: 'Internal error' }, id: null });

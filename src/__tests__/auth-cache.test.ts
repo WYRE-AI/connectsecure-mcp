@@ -7,12 +7,10 @@ import {
   putCachedSession,
 } from '../auth-cache.js';
 import { AUTH_CACHE_MAX_ENTRIES } from '../config.js';
-import { clearSecretLiterals, redactText } from '../redact.js';
 import { CREDS } from './helpers.js';
 
 afterEach(() => {
   clearAuthCache();
-  clearSecretLiterals();
 });
 
 describe('auth cache', () => {
@@ -28,7 +26,6 @@ describe('auth cache', () => {
     putCachedSession(CREDS, { accessToken: 'expired-access-token', userId: 'u1', expiresAt: now - 1 }, now - 10);
     expect(getCachedSession(CREDS, now)).toBeUndefined();
     expect(authCacheSize()).toBe(0);
-    expect(redactText('expired-access-token')).toBe('expired-access-token');
   });
 
   it('caps the number of cached sessions', () => {

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { AUTH_CACHE_MAX_ENTRIES, AUTH_CACHE_TTL_MS } from './config.js';
-import { forgetCachedToken, rememberCachedToken } from './redact.js';
 import type { AuthSession, ConnectSecureCredentials } from './types.js';
 
 interface CacheEntry extends AuthSession {
@@ -24,7 +23,6 @@ function dropEntry(key: string): void {
   const entry = cache.get(key);
   if (!entry) return;
   cache.delete(key);
-  forgetCachedToken(entry.accessToken);
 }
 
 function evictExpired(now: number): void {
@@ -67,8 +65,6 @@ export function putCachedSession(
 ): AuthSession {
   evictExpired(now);
   const key = credentialsCacheKey(creds);
-  const previous = cache.get(key);
-  if (previous) forgetCachedToken(previous.accessToken);
   const stored: CacheEntry = {
     key,
     accessToken: session.accessToken,
@@ -76,7 +72,6 @@ export function putCachedSession(
     expiresAt: session.expiresAt ?? now + AUTH_CACHE_TTL_MS,
   };
   cache.set(key, stored);
-  rememberCachedToken(stored.accessToken);
   evictOverflow();
   return { accessToken: stored.accessToken, userId: stored.userId, expiresAt: stored.expiresAt };
 }

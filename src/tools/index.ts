@@ -1,7 +1,7 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { resolveCredentials } from '../client.js';
 import { MAX_RESPONSE_CHARS, parseToolTiers, TOOL_TIERS_ENV, type ToolTier } from '../config.js';
-import { redactUnknown } from '../redact.js';
+import { redactUnknown, withRequestSecrets } from '../redact.js';
 import {
   ArgumentError,
   ConnectSecureApiError,
@@ -67,23 +67,26 @@ export function buildToolset(tiers: ReadonlySet<ToolTier>, defs: readonly ToolDe
     }
 
     const started = Date.now();
-    try {
-      resolveCredentials();
-      const value = await def.handler(pickDeclaredArgs(def.tool, rawArgs));
-      logger.info('Tool call succeeded', { tool: name, ms: Date.now() - started });
-      return { content: [{ type: 'text', text: redactUnknown(value, MAX_RESPONSE_CHARS) }] };
-    } catch (err) {
-      logger.warn('Tool call failed', {
-        tool: name,
-        ms: Date.now() - started,
-        status: err instanceof ConnectSecureApiError ? err.status : undefined,
-        errorType: err instanceof Error ? err.constructor.name : typeof err,
-      });
-      if (!isKnownError(err)) {
-        logger.error('Unexpected tool error', { tool: name, error: redactUnknown(String(err), 500) });
+    const execute = async (): Promise<CallToolResult> => {
+      try {
+        resolveCredentials();
+        const value = await def.handler(pickDeclaredArgs(def.tool, rawArgs));
+        logger.info('Tool call succeeded', { tool: name, ms: Date.now() - started });
+        return { content: [{ type: 'text', text: redactUnknown(value, MAX_RESPONSE_CHARS) }] };
+      } catch (err) {
+        logger.warn('Tool call failed', {
+          tool: name,
+          ms: Date.now() - started,
+          status: err instanceof ConnectSecureApiError ? err.status : undefined,
+          errorType: err instanceof Error ? err.constructor.name : typeof err,
+        });
+        if (!isKnownError(err)) {
+          logger.error('Unexpected tool error', { tool: name, error: redactUnknown(String(err), 500) });
+        }
+        return errorResult(redactUnknown(describeError(err), 4000));
       }
-      return errorResult(redactUnknown(describeError(err), 4000));
-    }
+    };
+    return withRequestSecrets(execute);
   }
 
   return { tiers, tools, dispatch };

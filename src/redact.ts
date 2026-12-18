@@ -2,30 +2,40 @@
  * Redact secrets from log lines and tool output. Never log access tokens,
  * client secrets, or Client-Auth-Token material.
  *
- * Gateway request secrets are scoped to the request that supplied them.
- * Environment-configured secrets stay available for the process lifetime.
- * Cached access tokens are redactable in process logs, but they are not
- * applied to another request's tool output.
+ * Redaction literals live only in the current request's AsyncLocalStorage.
+ * They are never copied into a process-global set, so one tenant cannot
+ * hide another tenant's tool output or log lines. Short or generic values
+ * are ignored because substring redaction of those would erase ordinary text.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const SECRET_KEY = /pass(word|wd)?|secret|token|authorization|api[_-]?key|client[_-]?secret|client-auth-token|bearer/i;
 const BEARER = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 
-const processLiterals = new Set<string>();
-const cachedTokenCounts = new Map<string, number>();
+/** Minimum length before a literal is specific enough to redact by substring. */
+export const MIN_REDACTION_LITERAL_LENGTH = 12;
+
+const GENERIC_LITERALS = new Set([
+  'access_token',
+  'access-token',
+  'authorization',
+  'client_secret',
+  'client-secret',
+  'changeme1234',
+  'password1234',
+  'undefined',
+  'nullnullnull',
+  'connectsecure',
+]);
+
 const requestLiterals = new AsyncLocalStorage<Set<string>>();
 
 function normalizeLiteral(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
-  if (!trimmed || trimmed.length < 8) return undefined;
+  if (!trimmed || trimmed.length < MIN_REDACTION_LITERAL_LENGTH) return undefined;
+  if (GENERIC_LITERALS.has(trimmed.toLowerCase())) return undefined;
+  if (new Set(trimmed).size < 4) return undefined;
   return trimmed;
-}
-
-/** Register a process-lifetime literal (env-mode client secret). */
-export function rememberProcessSecret(value: string | undefined): void {
-  const trimmed = normalizeLiteral(value);
-  if (trimmed) processLiterals.add(trimmed);
 }
 
 /** Register a literal for the current request only. No-op outside a request scope. */
@@ -35,31 +45,19 @@ export function rememberRequestSecret(value: string | undefined): void {
   requestLiterals.getStore()?.add(trimmed);
 }
 
-/** Keep a cached session token redactable for as long as the cache holds it. */
-export function rememberCachedToken(value: string | undefined): void {
-  const trimmed = normalizeLiteral(value);
-  if (!trimmed) return;
-  cachedTokenCounts.set(trimmed, (cachedTokenCounts.get(trimmed) ?? 0) + 1);
+/** True when a request-scoped secret set is active. */
+export function hasRequestSecrets(): boolean {
+  return requestLiterals.getStore() !== undefined;
 }
 
-/** Drop one cache reference to a token. */
-export function forgetCachedToken(value: string | undefined): void {
-  const trimmed = normalizeLiteral(value);
-  if (!trimmed) return;
-  const next = (cachedTokenCounts.get(trimmed) ?? 0) - 1;
-  if (next <= 0) cachedTokenCounts.delete(trimmed);
-  else cachedTokenCounts.set(trimmed, next);
-}
-
-/** Run `fn` with a fresh request-scoped secret set. */
+/** Run `fn` with a fresh request-scoped secret set. Nested calls reuse the active set. */
 export function withRequestSecrets<T>(fn: () => T): T {
+  if (requestLiterals.getStore()) return fn();
   return requestLiterals.run(new Set<string>(), fn);
 }
 
 /** Test-only. */
 export function clearSecretLiterals(): void {
-  processLiterals.clear();
-  cachedTokenCounts.clear();
   requestLiterals.getStore()?.clear();
 }
 
@@ -113,17 +111,10 @@ export function redactJwts(input: string): string {
 
 function activeLiterals(extras: Array<string | undefined>): string[] {
   const values = new Set<string>();
-  for (const lit of processLiterals) values.add(lit);
-  // Outside a request, cached tokens stay redactable so a late log line
-  // cannot print a still-cached session. Inside a request, only that
-  // request's secrets apply, so one pod cannot censor another tenant.
-  if (!requestLiterals.getStore()) {
-    for (const lit of cachedTokenCounts.keys()) values.add(lit);
-  }
   for (const lit of requestLiterals.getStore() ?? []) values.add(lit);
   for (const lit of extras) {
-    const trimmed = lit?.trim();
-    if (trimmed && trimmed.length >= 4) values.add(trimmed);
+    const trimmed = normalizeLiteral(lit);
+    if (trimmed) values.add(trimmed);
   }
   return [...values].sort((a, b) => b.length - a.length);
 }

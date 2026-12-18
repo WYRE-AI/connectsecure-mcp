@@ -17,7 +17,7 @@ import {
 } from './auth-cache.js';
 import { isGatewayMode, MAX_UPSTREAM_BYTES, REQUEST_TIMEOUT_MS } from './config.js';
 import { pinPodUrl, rejectIfRedirect } from './pod-url.js';
-import { rememberProcessSecret, rememberRequestSecret, withRequestSecrets } from './redact.js';
+import { rememberRequestSecret, withRequestSecrets } from './redact.js';
 import {
   ConnectSecureApiError,
   ConnectSecureAuthError,
@@ -58,7 +58,7 @@ export function resolveCredentials(): ConnectSecureCredentials {
       'Missing ConnectSecure credentials. Set CONNECTSECURE_POD_URL, CONNECTSECURE_TENANT_NAME, CONNECTSECURE_CLIENT_ID, and CONNECTSECURE_CLIENT_SECRET.',
     );
   }
-  rememberProcessSecret(clientSecret);
+  rememberRequestSecret(clientSecret);
   return { podUrl, tenantName, clientId, clientSecret };
 }
 
