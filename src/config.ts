@@ -17,6 +17,8 @@ export const MAX_BODY_BYTES = 1024 * 1024;
 export const MAX_LIMIT = 100;
 /** Token cache TTL: under ConnectSecure's ≤2h expiry. */
 export const AUTH_CACHE_TTL_MS = 90 * 60 * 1000;
+/** Hard cap so rotated or idle tenants cannot grow the token cache without bound. */
+export const AUTH_CACHE_MAX_ENTRIES = 256;
 export const MAX_RESPONSE_CHARS = 80_000;
 export const MAX_UPSTREAM_BYTES = 4 * 1024 * 1024;
 export const REQUEST_TIMEOUT_MS = 30_000;

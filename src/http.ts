@@ -167,8 +167,13 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new BodyTooLargeError();
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of req) {
-    const buf = chunk as Buffer;
+  // destroyOnReturn false: an oversize body must leave the socket open long
+  // enough to write the 413 response.
+  const iterator = req.iterator({ destroyOnReturn: false });
+  for (;;) {
+    const { done, value } = await iterator.next();
+    if (done) break;
+    const buf = value as Buffer;
     size += buf.length;
     if (size > MAX_BODY_BYTES) throw new BodyTooLargeError();
     chunks.push(buf);
@@ -231,7 +236,7 @@ export async function startHttpServer(config: HttpConfig = resolveHttpConfig()):
     } catch (err) {
       if (err instanceof BodyTooLargeError) {
         sendJson(res, 413, { error: `Request body exceeds ${MAX_BODY_BYTES} bytes.` });
-        req.destroy();
+        res.once('finish', () => req.destroy());
       } else {
         sendJson(res, 400, { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null });
       }

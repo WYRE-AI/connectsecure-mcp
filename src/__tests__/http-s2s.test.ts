@@ -99,6 +99,16 @@ describe('S2S / startup', () => {
       });
       expect(noCreds.status).toBe(401);
       expect(await noCreds.text()).toMatch(/X-ConnectSecure/);
+
+      const oversized = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Gateway-S2S': mintS2s(FAKE_S2S_SECRET),
+        },
+        body: 'x'.repeat(1024 * 1024 + 8),
+      });
+      expect(oversized.status).toBe(413);
     } finally {
       await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     }

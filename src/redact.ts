@@ -1,39 +1,145 @@
 /**
  * Redact secrets from log lines and tool output. Never log access tokens,
  * client secrets, or Client-Auth-Token material.
+ *
+ * Gateway request secrets are scoped to the request that supplied them.
+ * Environment-configured secrets and still-cached access tokens stay
+ * available for redaction until those credentials leave the process cache.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 const SECRET_KEY = /pass(word|wd)?|secret|token|authorization|api[_-]?key|client[_-]?secret|client-auth-token|bearer/i;
 const BEARER = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
-const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 
-const extraLiterals = new Set<string>();
+const processLiterals = new Set<string>();
+const cachedTokenCounts = new Map<string, number>();
+const requestLiterals = new AsyncLocalStorage<Set<string>>();
 
-/** Register a literal that must never appear in logs (e.g. the current request's client secret). */
-export function rememberSecretLiteral(value: string | undefined): void {
+function normalizeLiteral(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
-  if (trimmed && trimmed.length >= 8) extraLiterals.add(trimmed);
+  if (!trimmed || trimmed.length < 8) return undefined;
+  return trimmed;
+}
+
+/** Register a process-lifetime literal (env-mode client secret). */
+export function rememberProcessSecret(value: string | undefined): void {
+  const trimmed = normalizeLiteral(value);
+  if (trimmed) processLiterals.add(trimmed);
+}
+
+/** Register a literal for the current request only. No-op outside a request scope. */
+export function rememberRequestSecret(value: string | undefined): void {
+  const trimmed = normalizeLiteral(value);
+  if (!trimmed) return;
+  requestLiterals.getStore()?.add(trimmed);
+}
+
+/** Keep a cached session token redactable for as long as the cache holds it. */
+export function rememberCachedToken(value: string | undefined): void {
+  const trimmed = normalizeLiteral(value);
+  if (!trimmed) return;
+  cachedTokenCounts.set(trimmed, (cachedTokenCounts.get(trimmed) ?? 0) + 1);
+}
+
+/** Drop one cache reference to a token. */
+export function forgetCachedToken(value: string | undefined): void {
+  const trimmed = normalizeLiteral(value);
+  if (!trimmed) return;
+  const next = (cachedTokenCounts.get(trimmed) ?? 0) - 1;
+  if (next <= 0) cachedTokenCounts.delete(trimmed);
+  else cachedTokenCounts.set(trimmed, next);
+}
+
+/** Run `fn` with a fresh request-scoped secret set. */
+export function withRequestSecrets<T>(fn: () => T): T {
+  return requestLiterals.run(new Set<string>(), fn);
 }
 
 /** Test-only. */
 export function clearSecretLiterals(): void {
-  extraLiterals.clear();
+  processLiterals.clear();
+  cachedTokenCounts.clear();
+  requestLiterals.getStore()?.clear();
+}
+
+function isWordChar(ch: string): boolean {
+  return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch === '_';
+}
+
+function isJwtChar(ch: string): boolean {
+  return isWordChar(ch) || ch === '-';
+}
+
+function isWordBoundary(input: string, index: number): boolean {
+  const before = index > 0 ? isWordChar(input[index - 1]!) : false;
+  const after = index < input.length ? isWordChar(input[index]!) : false;
+  return before !== after;
+}
+
+/**
+ * Linear JWT scan. Each character is visited a constant number of times;
+ * a failed candidate advances past the bytes it already consumed.
+ */
+export function redactJwts(input: string): string {
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    if (input.startsWith('eyJ', i) && isWordBoundary(input, i)) {
+      let j = i + 3;
+      const firstStart = j;
+      while (j < input.length && isJwtChar(input[j]!)) j += 1;
+      if (j > firstStart && input[j] === '.') {
+        j += 1;
+        const secondStart = j;
+        while (j < input.length && isJwtChar(input[j]!)) j += 1;
+        if (j > secondStart && input[j] === '.') {
+          j += 1;
+          const thirdStart = j;
+          while (j < input.length && isJwtChar(input[j]!)) j += 1;
+          if (j > thirdStart && (j === input.length || !isWordChar(input[j]!))) {
+            out += '[REDACTED_JWT]';
+            i = j;
+            continue;
+          }
+        }
+      }
+    }
+    out += input[i];
+    i += 1;
+  }
+  return out;
+}
+
+function activeLiterals(extras: Array<string | undefined>): string[] {
+  const values = new Set<string>();
+  for (const lit of processLiterals) values.add(lit);
+  for (const lit of cachedTokenCounts.keys()) values.add(lit);
+  for (const lit of requestLiterals.getStore() ?? []) values.add(lit);
+  for (const lit of extras) {
+    const trimmed = lit?.trim();
+    if (trimmed && trimmed.length >= 4) values.add(trimmed);
+  }
+  return [...values].sort((a, b) => b.length - a.length);
 }
 
 export function redactText(input: string, extras: Array<string | undefined> = []): string {
   let out = input;
   out = out.replace(BEARER, 'Bearer [REDACTED]');
-  out = out.replace(JWT, '[REDACTED_JWT]');
-  for (const lit of [...extraLiterals, ...extras]) {
-    if (!lit || lit.length < 4) continue;
+  out = redactJwts(out);
+  for (const lit of activeLiterals(extras)) {
     out = out.split(lit).join('[REDACTED]');
   }
   return out;
 }
 
+function redactString(value: string): string {
+  return redactText(value);
+}
+
 export function redactUnknown(value: unknown, maxChars = 80_000): string {
   const seen = new WeakSet<object>();
   const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return redactString(v);
     if (v === null || typeof v !== 'object') return v;
     if (seen.has(v as object)) return '[Circular]';
     seen.add(v as object);
@@ -42,10 +148,6 @@ export function redactUnknown(value: unknown, maxChars = 80_000): string {
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
       if (SECRET_KEY.test(k)) {
         out[k] = '[REDACTED]';
-      } else if (typeof val === 'string' && (BEARER.test(val) || JWT.test(val))) {
-        BEARER.lastIndex = 0;
-        JWT.lastIndex = 0;
-        out[k] = redactText(val);
       } else {
         out[k] = walk(val);
       }
@@ -54,12 +156,14 @@ export function redactUnknown(value: unknown, maxChars = 80_000): string {
   };
   let text: string;
   try {
-    text = JSON.stringify(walk(value), null, 2) ?? String(value);
+    const walked = walk(value);
+    text = typeof walked === 'string' ? walked : (JSON.stringify(walked, null, 2) ?? String(value));
   } catch {
-    text = String(value);
+    text = redactText(String(value));
   }
-  if (text.length > maxChars) {
-    return `${text.slice(0, maxChars)}\n…[truncated ${text.length - maxChars} chars]`;
+  const redacted = redactText(text);
+  if (redacted.length > maxChars) {
+    return `${redacted.slice(0, maxChars)}\n…[truncated ${redacted.length - maxChars} chars]`;
   }
-  return redactText(text);
+  return redacted;
 }

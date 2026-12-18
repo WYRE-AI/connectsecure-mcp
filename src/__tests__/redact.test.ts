@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  clearSecretLiterals,
+  redactJwts,
+  redactText,
+  redactUnknown,
+  rememberCachedToken,
+  rememberProcessSecret,
+  rememberRequestSecret,
+  withRequestSecrets,
+  forgetCachedToken,
+} from '../redact.js';
+
+afterEach(() => {
+  clearSecretLiterals();
+});
+
+describe('redactUnknown', () => {
+  it('redacts a registered secret before JSON escaping', () => {
+    rememberProcessSecret('sec"ret\\value');
+    const text = redactUnknown({ note: 'prefix sec"ret\\value suffix' });
+    expect(text).not.toContain('sec"ret');
+    expect(text).toContain('[REDACTED]');
+  });
+
+  it('redacts before truncating an oversized payload', () => {
+    const secret = 'super-secret-token-value';
+    rememberProcessSecret(secret);
+    const text = redactUnknown({ blob: `${'a'.repeat(40)}${secret}${'b'.repeat(40)}` }, 50);
+    expect(text).not.toContain(secret);
+    expect(text).toContain('truncated');
+  });
+});
+
+describe('secret scopes', () => {
+  it('does not apply a request secret after the request ends', () => {
+    withRequestSecrets(() => {
+      rememberRequestSecret('gateway-secret-aaaa');
+      expect(redactText('gateway-secret-aaaa')).toBe('[REDACTED]');
+    });
+    expect(redactText('gateway-secret-aaaa')).toBe('gateway-secret-aaaa');
+  });
+
+  it('keeps a cached token redactable until the cache drops it', () => {
+    rememberCachedToken('cached-access-token');
+    expect(redactText('cached-access-token')).toBe('[REDACTED]');
+    forgetCachedToken('cached-access-token');
+    expect(redactText('cached-access-token')).toBe('cached-access-token');
+  });
+});
+
+describe('redactJwts', () => {
+  it('redacts a JWT and leaves surrounding text', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature';
+    expect(redactJwts(`token ${jwt} end`)).toBe('token [REDACTED_JWT] end');
+  });
+});

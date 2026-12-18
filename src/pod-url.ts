@@ -7,6 +7,10 @@ import { PORTAL_HOST } from './config.js';
 import { validateAndPinVendorUrl, type PinnedDialTarget } from './safe-url.js';
 import { PodUrlError } from './types.js';
 
+function hostnameWithoutRootDot(hostname: string): string {
+  return hostname.replace(/\.$/, '');
+}
+
 export function normalizePodUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) throw new PodUrlError('Pod URL is required.');
@@ -22,7 +26,7 @@ export function normalizePodUrl(raw: string): string {
     throw new PodUrlError('Pod URL must use https.');
   }
 
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const host = hostnameWithoutRootDot(url.hostname.replace(/^\[|\]$/g, '').toLowerCase());
   if (!host) throw new PodUrlError('Pod URL is missing a hostname.');
   if (host === PORTAL_HOST) {
     throw new PodUrlError(
@@ -30,8 +34,11 @@ export function normalizePodUrl(raw: string): string {
     );
   }
 
-  // Origin only: strip path, query, and credentials.
-  return `https://${host}${url.port && url.port !== '443' ? `:${url.port}` : ''}`;
+  // Origin only: strip path, query, and credentials. url.origin keeps IPv6 brackets.
+  if (url.port && url.port !== '443') {
+    return `https://${url.hostname.includes(':') ? `[${host}]` : host}:${url.port}`;
+  }
+  return url.hostname.includes(':') ? `https://[${host}]` : `https://${host}`;
 }
 
 export async function pinPodUrl(raw: string): Promise<{ origin: string; pinned: PinnedDialTarget }> {

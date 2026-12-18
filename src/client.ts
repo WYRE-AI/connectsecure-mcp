@@ -9,10 +9,15 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Dispatcher } from 'undici';
-import { getCachedSession, invalidateCachedSession, putCachedSession } from './auth-cache.js';
+import {
+  credentialsCacheKey,
+  getCachedSession,
+  invalidateCachedSessionIfCurrent,
+  putCachedSession,
+} from './auth-cache.js';
 import { isGatewayMode, MAX_UPSTREAM_BYTES, REQUEST_TIMEOUT_MS } from './config.js';
 import { pinPodUrl, rejectIfRedirect } from './pod-url.js';
-import { rememberSecretLiteral } from './redact.js';
+import { rememberProcessSecret, rememberRequestSecret, withRequestSecrets } from './redact.js';
 import {
   ConnectSecureApiError,
   ConnectSecureAuthError,
@@ -30,8 +35,10 @@ export const CLIENT_ID_HEADER = 'x-connectsecure-client-id';
 export const CLIENT_SECRET_HEADER = 'x-connectsecure-client-secret';
 
 export function runWithCredentials<T>(creds: ConnectSecureCredentials, fn: () => T): T {
-  rememberSecretLiteral(creds.clientSecret);
-  return credentialStore.run(creds, fn);
+  return withRequestSecrets(() => {
+    rememberRequestSecret(creds.clientSecret);
+    return credentialStore.run(creds, fn);
+  });
 }
 
 export function resolveCredentials(): ConnectSecureCredentials {
@@ -51,7 +58,7 @@ export function resolveCredentials(): ConnectSecureCredentials {
       'Missing ConnectSecure credentials. Set CONNECTSECURE_POD_URL, CONNECTSECURE_TENANT_NAME, CONNECTSECURE_CLIENT_ID, and CONNECTSECURE_CLIENT_SECRET.',
     );
   }
-  rememberSecretLiteral(clientSecret);
+  rememberProcessSecret(clientSecret);
   return { podUrl, tenantName, clientId, clientSecret };
 }
 
@@ -92,13 +99,17 @@ async function authorize(creds: ConnectSecureCredentials, origin: string, dispat
   }
 
   rejectIfRedirect(res, 'Authorize');
-  const text = await readBoundedText(res);
   if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
     if (res.status === 401 || res.status === 403) {
-      throw new ConnectSecureAuthError('ConnectSecure rejected the API credentials (authorize failed).', res.status);
+      throw new ConnectSecureAuthError(
+        `ConnectSecure rejected the API credentials (authorize failed, HTTP ${res.status}).`,
+        res.status,
+      );
     }
     throw new ConnectSecureApiError(`ConnectSecure authorize failed (HTTP ${res.status}).`, res.status);
   }
+  const text = await readBoundedText(res);
 
   let parsed: unknown;
   try {
@@ -112,17 +123,37 @@ async function authorize(creds: ConnectSecureCredentials, origin: string, dispat
   if (!accessToken || !userId) {
     throw new ConnectSecureApiError('ConnectSecure authorize response was missing access_token or user_id.');
   }
-  rememberSecretLiteral(accessToken);
+  rememberRequestSecret(accessToken);
   return { accessToken, userId };
 }
+
+const inflightAuthorize = new Map<string, Promise<{ accessToken: string; userId: string; expiresAt: number }>>();
 
 async function sessionFor(creds: ConnectSecureCredentials, origin: string, dispatcher: Dispatcher, force = false) {
   if (!force) {
     const cached = getCachedSession(creds);
-    if (cached) return cached;
+    if (cached) {
+      rememberRequestSecret(cached.accessToken);
+      return cached;
+    }
   }
-  const minted = await authorize(creds, origin, dispatcher);
-  return putCachedSession(creds, minted);
+  const key = credentialsCacheKey(creds);
+  const pending = inflightAuthorize.get(key);
+  if (pending) {
+    const shared = await pending;
+    rememberRequestSecret(shared.accessToken);
+    return shared;
+  }
+  const operation = (async () => {
+    const minted = await authorize(creds, origin, dispatcher);
+    return putCachedSession(creds, minted);
+  })();
+  inflightAuthorize.set(key, operation);
+  try {
+    return await operation;
+  } finally {
+    if (inflightAuthorize.get(key) === operation) inflightAuthorize.delete(key);
+  }
 }
 
 function buildUrl(origin: string, path: string, query?: ApiRequest['query']): URL {
@@ -202,19 +233,33 @@ export async function connectSecureRequest(req: ApiRequest, creds: ConnectSecure
     rejectIfRedirect(res, 'ConnectSecure API');
 
     if (res.status === 401) {
-      invalidateCachedSession(creds);
-      session = await sessionFor(creds, origin, dispatcher, true);
+      await res.body?.cancel().catch(() => undefined);
+      invalidateCachedSessionIfCurrent(creds, session.accessToken);
+      const replacement = getCachedSession(creds);
+      if (replacement && replacement.accessToken !== session.accessToken) {
+        session = replacement;
+        rememberRequestSecret(session.accessToken);
+      } else {
+        session = await sessionFor(creds, origin, dispatcher, true);
+      }
       res = await sendOnce(creds, req, session.accessToken, session.userId, origin, dispatcher);
       rejectIfRedirect(res, 'ConnectSecure API');
+      if (res.status === 401) {
+        invalidateCachedSessionIfCurrent(creds, session.accessToken);
+      }
     }
 
-    const text = await readBoundedText(res);
     if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
       if (res.status === 401 || res.status === 403) {
-        throw new ConnectSecureAuthError('ConnectSecure rejected the request credentials or permissions.', res.status);
+        throw new ConnectSecureAuthError(
+          `ConnectSecure rejected the request credentials or permissions (HTTP ${res.status}).`,
+          res.status,
+        );
       }
       throw new ConnectSecureApiError(`ConnectSecure API error (HTTP ${res.status}).`, res.status);
     }
+    const text = await readBoundedText(res);
     if (!text) return null;
     try {
       return JSON.parse(text) as unknown;

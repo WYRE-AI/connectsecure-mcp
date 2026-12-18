@@ -16,6 +16,11 @@ describe('normalizePodUrl', () => {
 
   it('rejects the portal host', () => {
     expect(() => normalizePodUrl('https://portal.myconnectsecure.com')).toThrow(/not portal/);
+    expect(() => normalizePodUrl('https://portal.myconnectsecure.com.')).toThrow(/not portal/);
+  });
+
+  it('keeps IPv6 brackets and a non-default port on the origin', () => {
+    expect(normalizePodUrl('https://[2001:db8::1]:8443/path')).toBe('https://[2001:db8::1]:8443');
   });
 
   it('rejects non-https', () => {
@@ -34,7 +39,7 @@ describe('SSRF rejection', () => {
     await expect(pinPodUrl('https://169.254.169.254')).rejects.toThrow(/non-public|rejected/i);
     await expect(pinPodUrl('https://10.0.0.1')).rejects.toThrow(/non-public|rejected/i);
     await expect(pinPodUrl('https://192.168.1.1')).rejects.toThrow(/non-public|rejected/i);
-    await expect(pinPodUrl('https://[::1]')).rejects.toThrow(/non-public|rejected/i);
+    await expect(pinPodUrl('https://[::1]')).rejects.toThrow(/non-public/i);
   });
 
   it('isPublicIp matches Conduit rules for common cases', () => {

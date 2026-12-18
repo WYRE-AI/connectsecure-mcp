@@ -94,6 +94,43 @@ describe('connectSecureRequest', () => {
     await expect(runWithCredentials(CREDS, () => connectSecureGet('/r/company/companies'))).rejects.toThrow(/redirect/);
   });
 
+  it('shares one authorize across concurrent cache misses', async () => {
+    let authorizeHits = 0;
+    mockUpstream([
+      (call) => {
+        if (call.method === 'POST' && call.url.pathname === '/w/authorize') {
+          authorizeHits += 1;
+          return jsonResponse({ data: { access_token: FAKE_ACCESS_TOKEN, user_id: FAKE_USER_ID } });
+        }
+        return undefined;
+      },
+      () => jsonResponse({ data: [] }),
+    ]);
+
+    await Promise.all([
+      runWithCredentials(CREDS, () => connectSecureGet('/r/company/companies')),
+      runWithCredentials(CREDS, () => connectSecureGet('/r/company/companies')),
+    ]);
+    expect(authorizeHits).toBe(1);
+  });
+
+  it('surfaces the vendor status when an error body exceeds the size limit', async () => {
+    mockUpstream([
+      authorizeOk(),
+      () =>
+        new Response('x'.repeat(64), {
+          status: 503,
+          headers: { 'content-length': String(8 * 1024 * 1024) },
+        }),
+    ]);
+    await expect(runWithCredentials(CREDS, () => connectSecureGet('/r/company/companies'))).rejects.toThrow(/HTTP 503/);
+  });
+
+  it('includes the HTTP status on auth failures', async () => {
+    mockUpstream([() => new Response('nope', { status: 401 })]);
+    await expect(runWithCredentials(CREDS, () => connectSecureGet('/r/company/companies'))).rejects.toThrow(/HTTP 401/);
+  });
+
   it('refuses SSRF pod URLs before dialing', async () => {
     const { fetchMock } = mockUpstream([]);
     await expect(
