@@ -45,6 +45,12 @@ describe('normalizePodUrl', () => {
     expect(normalizePodUrl('https://[2001:db8::1]/path')).toBe('https://[2001:db8::1]');
   });
 
+  it('matches an expanded allowlisted IPv6 literal to the compressed URL host', () => {
+    process.env.CONNECTSECURE_ALLOWED_POD_HOSTS = '2606:4700:4700:0:0:0:0:1111';
+    expect(normalizePodUrl('https://[2606:4700:4700::1111]/path')).toBe('https://[2606:4700:4700::1111]');
+    expect(isAllowedPodHost('2606:4700:4700:0:0:0:0:1111')).toBe(true);
+  });
+
   it('rejects empty / invalid', () => {
     expect(() => normalizePodUrl('')).toThrow(PodUrlError);
     expect(() => normalizePodUrl('not-a-url')).toThrow(PodUrlError);

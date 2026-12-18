@@ -20,12 +20,29 @@ function hostnameWithoutRootDot(hostname: string): string {
   return hostname.replace(/\.$/, '');
 }
 
+/**
+ * Canonical host form used for allowlist membership. IPv6 literals are
+ * compressed through the WHATWG URL parser so expanded and shortened
+ * spellings of the same address compare equal.
+ */
+function canonicalizeHost(hostname: string): string {
+  const host = hostnameWithoutRootDot(hostname.replace(/^\[|\]$/g, '').toLowerCase());
+  if (net.isIP(host) === 6) {
+    try {
+      return new URL(`https://[${host}]/`).hostname.replace(/^\[|\]$/g, '');
+    } catch {
+      return host;
+    }
+  }
+  return host;
+}
+
 function parseExtraAllowedHosts(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
   const raw = (env[ALLOWED_POD_HOSTS_ENV] ?? '').trim();
   if (!raw) return new Set();
   const hosts = new Set<string>();
   for (const part of raw.split(',')) {
-    const host = hostnameWithoutRootDot(part.trim().toLowerCase().replace(/^\[|\]$/g, ''));
+    const host = canonicalizeHost(part.trim());
     if (!host) continue;
     const isIp = net.isIP(host) !== 0;
     if (!isIp && (host.includes('/') || host.includes(':') || host.includes(' '))) {
@@ -40,7 +57,7 @@ function parseExtraAllowedHosts(env: NodeJS.ProcessEnv = process.env): ReadonlyS
 
 /** True when host is a ConnectSecure cloud pod or an exact env allowlist entry. */
 export function isAllowedPodHost(hostname: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  const host = hostnameWithoutRootDot(hostname.replace(/^\[|\]$/g, '').toLowerCase());
+  const host = canonicalizeHost(hostname);
   if (!host || host === PORTAL_HOST) return false;
   for (const suffix of BUILTIN_POD_HOST_SUFFIXES) {
     if (host === suffix || host.endsWith(`.${suffix}`)) return true;
@@ -48,6 +65,11 @@ export function isAllowedPodHost(hostname: string, env: NodeJS.ProcessEnv = proc
   return parseExtraAllowedHosts(env).has(host);
 }
 
+/**
+ * Validate scheme, port, and host allowlist, then return the origin.
+ * This does not resolve DNS or pin the destination IP; callers that send
+ * credentials must use {@link pinPodUrl}.
+ */
 export function normalizePodUrl(raw: string, env: NodeJS.ProcessEnv = process.env): string {
   const trimmed = raw.trim();
   if (!trimmed) throw new PodUrlError('Pod URL is required.');
@@ -63,7 +85,7 @@ export function normalizePodUrl(raw: string, env: NodeJS.ProcessEnv = process.en
     throw new PodUrlError('Pod URL must use https.');
   }
 
-  const host = hostnameWithoutRootDot(url.hostname.replace(/^\[|\]$/g, '').toLowerCase());
+  const host = canonicalizeHost(url.hostname);
   if (!host) throw new PodUrlError('Pod URL is missing a hostname.');
 
   if (url.port && url.port !== '443') {
@@ -86,6 +108,10 @@ export function normalizePodUrl(raw: string, env: NodeJS.ProcessEnv = process.en
   return url.hostname.includes(':') ? `https://[${host}]` : `https://${host}`;
 }
 
+/**
+ * Normalize the pod URL, then resolve and pin a public dial target.
+ * The caller owns `pinned.dispatcher` and must destroy it after the request.
+ */
 export async function pinPodUrl(raw: string, env: NodeJS.ProcessEnv = process.env): Promise<{ origin: string; pinned: PinnedDialTarget }> {
   const origin = normalizePodUrl(raw, env);
   try {

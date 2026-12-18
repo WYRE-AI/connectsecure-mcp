@@ -28,6 +28,11 @@ export const PORTAL_HOST = 'portal.myconnectsecure.com';
 /** Built-in ConnectSecure cloud pod domain (docs: https://podNNN.myconnectsecure.com). */
 export const BUILTIN_POD_HOST_SUFFIXES: readonly string[] = ['myconnectsecure.com'];
 
+/**
+ * Comma-separated exact on-prem pod hostnames or IP literals. Built-in
+ * `*.myconnectsecure.com` hosts do not need to be listed. Matching is exact
+ * after IPv6 canonicalization; wildcards are not expanded.
+ */
 export const ALLOWED_POD_HOSTS_ENV = 'CONNECTSECURE_ALLOWED_POD_HOSTS';
 
 export function parseAuthMode(raw: string | undefined): AuthMode {

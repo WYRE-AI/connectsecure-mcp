@@ -50,6 +50,18 @@ describe('secret scopes', () => {
     forgetCachedToken('cached-access-token');
     expect(redactText('cached-access-token')).toBe('cached-access-token');
   });
+
+  it('does not let one cached token redact another request output', () => {
+    rememberCachedToken('other-tenant-token');
+    withRequestSecrets(() => {
+      rememberRequestSecret('this-tenant-token');
+      const text = redactUnknown({ note: 'other-tenant-token and this-tenant-token' });
+      expect(text).toContain('other-tenant-token');
+      expect(text).not.toContain('this-tenant-token');
+      expect(text).toContain('[REDACTED]');
+    });
+    expect(redactText('other-tenant-token')).toBe('[REDACTED]');
+  });
 });
 
 describe('redactJwts', () => {

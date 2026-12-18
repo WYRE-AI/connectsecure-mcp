@@ -3,8 +3,9 @@
  * client secrets, or Client-Auth-Token material.
  *
  * Gateway request secrets are scoped to the request that supplied them.
- * Environment-configured secrets and still-cached access tokens stay
- * available for redaction until those credentials leave the process cache.
+ * Environment-configured secrets stay available for the process lifetime.
+ * Cached access tokens are redactable in process logs, but they are not
+ * applied to another request's tool output.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -113,7 +114,12 @@ export function redactJwts(input: string): string {
 function activeLiterals(extras: Array<string | undefined>): string[] {
   const values = new Set<string>();
   for (const lit of processLiterals) values.add(lit);
-  for (const lit of cachedTokenCounts.keys()) values.add(lit);
+  // Outside a request, cached tokens stay redactable so a late log line
+  // cannot print a still-cached session. Inside a request, only that
+  // request's secrets apply, so one pod cannot censor another tenant.
+  if (!requestLiterals.getStore()) {
+    for (const lit of cachedTokenCounts.keys()) values.add(lit);
+  }
   for (const lit of requestLiterals.getStore() ?? []) values.add(lit);
   for (const lit of extras) {
     const trimmed = lit?.trim();
