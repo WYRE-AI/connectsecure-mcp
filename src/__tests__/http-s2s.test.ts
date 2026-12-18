@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer as createNetServer } from 'node:net';
-import { resetGatewayLock } from '../config.js';
+import { request as httpRequest } from 'node:http';
+import { Readable } from 'node:stream';
+import { MAX_BODY_BYTES, resetGatewayLock } from '../config.js';
 import { resolveHttpConfig, s2sSecretProblem, startHttpServer, StartupError } from '../http.js';
 import { resetToolsets } from '../tools/index.js';
 import { FAKE_S2S_SECRET, mintS2s } from './helpers.js';
@@ -106,9 +108,35 @@ describe('S2S / startup', () => {
           'Content-Type': 'application/json',
           'X-Gateway-S2S': mintS2s(FAKE_S2S_SECRET),
         },
-        body: 'x'.repeat(1024 * 1024 + 8),
+        body: 'x'.repeat(MAX_BODY_BYTES + 8),
       });
       expect(oversized.status).toBe(413);
+
+      // Chunked body without Content-Length exercises the destroyOnReturn=false iterator.
+      const chunked = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = httpRequest(
+          {
+            hostname: '127.0.0.1',
+            port,
+            path: '/mcp',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Gateway-S2S': mintS2s(FAKE_S2S_SECRET),
+              'Transfer-Encoding': 'chunked',
+            },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c) => chunks.push(c as Buffer));
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+          },
+        );
+        req.on('error', reject);
+        Readable.from([Buffer.alloc(MAX_BODY_BYTES + 64, 0x78)]).pipe(req);
+      });
+      expect(chunked.status).toBe(413);
+      expect(chunked.body).toMatch(/Request body exceeds/);
     } finally {
       await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     }

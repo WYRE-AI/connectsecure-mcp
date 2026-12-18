@@ -26,8 +26,11 @@ describe('redactUnknown', () => {
   it('redacts before truncating an oversized payload', () => {
     const secret = 'super-secret-token-value';
     rememberProcessSecret(secret);
-    const text = redactUnknown({ blob: `${'a'.repeat(40)}${secret}${'b'.repeat(40)}` }, 50);
+    // Prefix short enough that the raw secret crosses the 50-char cutoff; the
+    // full [REDACTED] marker must still appear (truncation-before-redact would fail).
+    const text = redactUnknown({ blob: `${'a'.repeat(20)}${secret}${'b'.repeat(40)}` }, 50);
     expect(text).not.toContain(secret);
+    expect(text).toContain('[REDACTED]');
     expect(text).toContain('truncated');
   });
 });

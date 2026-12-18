@@ -17,7 +17,7 @@ Gateway mode (`AUTH_MODE=gateway`, default in the image) expects:
 
 The sidecar `POST`s `{podUrl}/w/authorize` with `Client-Auth-Token: base64_utf8(tenant_name + "+" + client_id + ":" + client_secret)`, caches `{access_token, user_id}` keyed by a hash of the four fields for under 2 hours, and sends `Authorization: Bearer` plus `X-USER-ID` upstream. It re-authorizes on HTTP 401.
 
-`portal.myconnectsecure.com` is not an API host. The customer pod URL is normalized, SSRF-checked (no private / link-local / metadata), DNS-pinned, and never followed on redirect. Tokens, secrets, and `Client-Auth-Token` are never logged.
+`portal.myconnectsecure.com` is not an API host. Before any `Client-Auth-Token` is sent, the pod URL must be **https on port 443** and the hostname must match a built-in ConnectSecure cloud suffix (`*.myconnectsecure.com`, excluding `portal`) or an exact host listed in `CONNECTSECURE_ALLOWED_POD_HOSTS` (comma-separated on-prem hosts). The URL is then SSRF-checked (no private / link-local / metadata), DNS-pinned, and never followed on redirect. Tokens, secrets, and `Client-Auth-Token` are never logged.
 
 `CONDUIT_S2S_SECRET` is required for HTTP (placeholder values fail closed). Local-only bypass: `MCP_ALLOW_INSECURE_DEV=1` (loopback bind, no S2S).
 

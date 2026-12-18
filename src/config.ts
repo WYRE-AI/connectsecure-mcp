@@ -25,6 +25,11 @@ export const REQUEST_TIMEOUT_MS = 30_000;
 
 export const PORTAL_HOST = 'portal.myconnectsecure.com';
 
+/** Built-in ConnectSecure cloud pod domain (docs: https://podNNN.myconnectsecure.com). */
+export const BUILTIN_POD_HOST_SUFFIXES: readonly string[] = ['myconnectsecure.com'];
+
+export const ALLOWED_POD_HOSTS_ENV = 'CONNECTSECURE_ALLOWED_POD_HOSTS';
+
 export function parseAuthMode(raw: string | undefined): AuthMode {
   const value = (raw ?? '').trim().toLowerCase() || 'env';
   if (value !== 'gateway' && value !== 'env') {

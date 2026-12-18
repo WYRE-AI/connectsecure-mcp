@@ -132,10 +132,22 @@ describe('connectSecureRequest', () => {
   });
 
   it('refuses SSRF pod URLs before dialing', async () => {
+    process.env.CONNECTSECURE_ALLOWED_POD_HOSTS = '127.0.0.1';
     const { fetchMock } = mockUpstream([]);
     await expect(
       runWithCredentials({ ...CREDS, podUrl: 'https://127.0.0.1' }, () => connectSecureRequest({ method: 'GET', path: '/r/company/companies' })),
     ).rejects.toThrow(/rejected|non-public/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses unapproved public pod hosts before dialing', async () => {
+    const { fetchMock } = mockUpstream([]);
+    await expect(
+      runWithCredentials(
+        { ...CREDS, podUrl: 'https://evil.example.com' },
+        () => connectSecureRequest({ method: 'GET', path: '/r/company/companies' }),
+      ),
+    ).rejects.toThrow(/not an approved ConnectSecure pod/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
