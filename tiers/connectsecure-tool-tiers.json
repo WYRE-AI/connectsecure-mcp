@@ -1,0 +1,32 @@
+{
+  "vendor": "connectsecure",
+  "status": "classified-hand",
+  "classified_at": "2026-12-18",
+  "method": "Hand-classified with the company rule (Cloudflare Workers AI Clef @cf/cloudflare/clef was not callable — no Workers AI credentials in this environment). read = non-sensitive reads; admin = writes, destructive ops, and reads that return sensitive customer asset/vulnerability detail; destructive = irreversible ops (also require CONNECTSECURE_ENABLE_DESTRUCTIVE).",
+  "design_ref": "WYRE-AI/conduit#2960 (design-docs/connectsecure-cybercns.md)",
+  "tools": [
+    { "name": "connectsecure_list_companies", "endpoint": "GET /r/company/companies", "tier": "read" },
+    { "name": "connectsecure_get_company", "endpoint": "GET /r/company/companies/{id}", "tier": "read" },
+    { "name": "connectsecure_list_company_stats", "endpoint": "GET /r/company/company_stats", "tier": "read" },
+    { "name": "connectsecure_list_agents", "endpoint": "GET /r/company/agents", "tier": "read" },
+    { "name": "connectsecure_get_agent", "endpoint": "GET /r/company/agents/{id}", "tier": "read" },
+    { "name": "connectsecure_query_asset_stats", "endpoint": "GET /r/report_queries/asset_stats", "tier": "read" },
+    { "name": "connectsecure_query_problems_summary", "endpoint": "GET /r/report_queries/problems_summary", "tier": "read" },
+    { "name": "connectsecure_query_risk_score", "endpoint": "GET /r/report_queries/risk_score", "tier": "read" },
+    { "name": "connectsecure_list_asset_view", "endpoint": "GET /r/asset/asset_view", "tier": "admin" },
+    { "name": "connectsecure_get_asset_view", "endpoint": "GET /r/asset/asset_view/{id}", "tier": "admin" },
+    { "name": "connectsecure_query_assets", "endpoint": "GET /r/report_queries/assets", "tier": "admin" },
+    { "name": "connectsecure_query_vulnerabilities_details", "endpoint": "GET /r/report_queries/vulnerabilities_details", "tier": "admin" },
+    { "name": "connectsecure_query_asset_wise_vulnerabilities", "endpoint": "GET /r/report_queries/asset_wise_vulnerabilities", "tier": "admin" },
+    { "name": "connectsecure_query_sw_problems_remediations", "endpoint": "GET /r/report_queries/sw_problems_remediations_view", "tier": "admin" },
+    { "name": "connectsecure_save_company", "endpoint": "POST /w/company/companies", "tier": "admin" },
+    { "name": "connectsecure_save_discovery_settings", "endpoint": "POST /w/company/discovery_settings", "tier": "admin" },
+    { "name": "connectsecure_save_scheduler", "endpoint": "POST /w/company/scheduler", "tier": "admin" },
+    { "name": "connectsecure_external_scan", "endpoint": "POST /w/company/external_scan", "tier": "admin" },
+    { "name": "connectsecure_save_suppress_vulnerability", "endpoint": "POST /w/asset/suppress_vulnerability", "tier": "admin" },
+    { "name": "connectsecure_delete_company", "endpoint": "DELETE /d/company/companies/{id}", "tier": "destructive" },
+    { "name": "connectsecure_delete_suppress_vulnerability", "endpoint": "DELETE /d/asset/suppress_vulnerability/{id}", "tier": "destructive" },
+    { "name": "connectsecure_reset_agents", "endpoint": "POST /w/company/reset_agents", "tier": "destructive" },
+    { "name": "connectsecure_remove_schedule", "endpoint": "POST /w/company/remove_schedule", "tier": "destructive" }
+  ]
+}

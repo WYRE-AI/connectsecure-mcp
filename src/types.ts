@@ -1,5 +1,8 @@
-/** Operational tiers used for MCP annotations and ENABLE_DESTRUCTIVE gating. Jev classification lives in tiers/*.json and may disagree. */
-export type ToolTier = 'read' | 'write' | 'destructive';
+/**
+ * Access tiers for tools/list filtering and Conduit grants.
+ * Explicit per tool — never default unclassified tools to admin.
+ */
+export type ToolTier = 'read' | 'admin' | 'destructive';
 
 export interface ConnectSecureCredentials {
   podUrl: string;

@@ -2,10 +2,10 @@ import type { ToolTier } from './types.js';
 
 export type { ToolTier };
 
-export const ALL_TIERS: readonly ToolTier[] = ['read', 'write', 'destructive'];
+export const ALL_TIERS: readonly ToolTier[] = ['read', 'admin', 'destructive'];
 
-/** Default: read + write. Destructive tools need CONNECTSECURE_ENABLE_DESTRUCTIVE=true. */
-export const DEFAULT_TIERS: readonly ToolTier[] = ['read', 'write'];
+/** Default process tiers: read + admin. Destructive needs CONNECTSECURE_ENABLE_DESTRUCTIVE=true. */
+export const DEFAULT_TIERS: readonly ToolTier[] = ['read', 'admin'];
 
 export type AuthMode = 'gateway' | 'env';
 
@@ -81,8 +81,11 @@ export function parseToolTiers(raw: string | undefined, env: NodeJS.ProcessEnv =
   return base;
 }
 
-export function narrowTiers(configured: ReadonlySet<ToolTier>, header: string | undefined): ReadonlySet<ToolTier> {
-  if (header === undefined) return configured;
+/**
+ * Intersects configured tiers with a per-request header. The header can only
+ * narrow. Callers that need fail-closed semantics use {@link requireTierHeader}.
+ */
+export function narrowTiers(configured: ReadonlySet<ToolTier>, header: string): ReadonlySet<ToolTier> {
   const requested = new Set<ToolTier>();
   for (const part of header.split(',')) {
     const value = part.trim().toLowerCase();
@@ -91,4 +94,39 @@ export function narrowTiers(configured: ReadonlySet<ToolTier>, header: string | 
     }
   }
   return requested;
+}
+
+export type TierHeaderResult =
+  | { ok: true; tiers: ReadonlySet<ToolTier> }
+  | { ok: false; error: string };
+
+/**
+ * Fail closed: missing, empty, or unknown-only X-Conduit-Tool-Tiers → reject.
+ * Never defaults the request to the full configured set or to admin-only.
+ */
+export function requireTierHeader(
+  configured: ReadonlySet<ToolTier>,
+  header: string | undefined,
+): TierHeaderResult {
+  if (header === undefined) {
+    return {
+      ok: false,
+      error: 'Missing required X-Conduit-Tool-Tiers header. Refusing to serve tools without an explicit tier grant.',
+    };
+  }
+  const trimmed = header.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: 'Empty X-Conduit-Tool-Tiers header. Refusing to serve tools without an explicit tier grant.',
+    };
+  }
+  const tiers = narrowTiers(configured, trimmed);
+  if (tiers.size === 0) {
+    return {
+      ok: false,
+      error: 'X-Conduit-Tool-Tiers names no enabled tiers for this server. Refusing to serve tools.',
+    };
+  }
+  return { ok: true, tiers };
 }

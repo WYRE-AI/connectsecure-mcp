@@ -13,7 +13,7 @@ import { logger } from '../utils/logger.js';
 import { ALL_TOOL_DEFS } from './catalog.js';
 import type { CallToolResult, ToolArgs, ToolDef } from './types.js';
 
-export { ALL_TOOL_DEFS } from './catalog.js';
+export { ALL_TOOL_DEFS, TOOL_TIER_MAP, EXCLUDED_SENSITIVE } from './catalog.js';
 
 export interface Toolset {
   tiers: ReadonlySet<ToolTier>;

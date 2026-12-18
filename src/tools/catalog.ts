@@ -1,11 +1,17 @@
 /**
  * ConnectSecure v1 tools (design-docs/connectsecure-cybercns.md §3.4).
- * Scan-credential endpoints are excluded. Write/destructive tools are included
- * for v1; Jev classification is recorded in tiers/ — do not assume admin.
+ * Scan-credential endpoints are excluded.
+ *
+ * Tiers (hand-classified 2026-12-18; Cloudflare Workers AI Clef was not
+ * callable in this environment — no Workers AI credentials):
+ * - read: non-sensitive reads
+ * - admin: writes, and reads that return sensitive customer asset/vuln detail
+ * - destructive: irreversible ops (also admin-class; default off via
+ *   CONNECTSECURE_ENABLE_DESTRUCTIVE)
  */
 import { connectSecureDelete, connectSecureGet, connectSecurePost } from '../client.js';
 import { MAX_LIMIT } from '../config.js';
-import { ArgumentError } from '../types.js';
+import { ArgumentError, type ToolTier } from '../types.js';
 import type { ToolArgs, ToolDef } from './types.js';
 
 const LIST_PROPS = {
@@ -55,9 +61,9 @@ function requireId(args: ToolArgs, name = 'id'): string {
   return id;
 }
 
-function listTool(name: string, description: string, path: string): ToolDef {
+function listTool(name: string, description: string, path: string, tier: 'read' | 'admin'): ToolDef {
   return {
-    tier: 'read',
+    tier,
     tool: {
       name,
       description,
@@ -68,9 +74,9 @@ function listTool(name: string, description: string, path: string): ToolDef {
   };
 }
 
-function getByIdTool(name: string, description: string, pathPrefix: string): ToolDef {
+function getByIdTool(name: string, description: string, pathPrefix: string, tier: 'read' | 'admin'): ToolDef {
   return {
-    tier: 'read',
+    tier,
     tool: {
       name,
       description,
@@ -86,9 +92,9 @@ function getByIdTool(name: string, description: string, pathPrefix: string): Too
   };
 }
 
-function writeTool(name: string, description: string, path: string): ToolDef {
+function adminWriteTool(name: string, description: string, path: string): ToolDef {
   return {
-    tier: 'write',
+    tier: 'admin',
     tool: {
       name,
       description,
@@ -155,40 +161,45 @@ function destructivePostTool(name: string, description: string, path: string): T
 }
 
 export const ALL_TOOL_DEFS: readonly ToolDef[] = [
-  // ---- read ----
-  listTool('connectsecure_list_companies', 'List ConnectSecure companies.', '/r/company/companies'),
-  getByIdTool('connectsecure_get_company', 'Get one ConnectSecure company by id.', '/r/company/companies'),
-  listTool('connectsecure_list_company_stats', 'List ConnectSecure company stats.', '/r/company/company_stats'),
-  listTool('connectsecure_list_agents', 'List ConnectSecure agents.', '/r/company/agents'),
-  getByIdTool('connectsecure_get_agent', 'Get one ConnectSecure agent by id.', '/r/company/agents'),
-  listTool('connectsecure_list_asset_view', 'List ConnectSecure asset view rows.', '/r/asset/asset_view'),
-  getByIdTool('connectsecure_get_asset_view', 'Get one ConnectSecure asset view row by id.', '/r/asset/asset_view'),
-  listTool('connectsecure_query_assets', 'Query ConnectSecure assets report.', '/r/report_queries/assets'),
-  listTool('connectsecure_query_asset_stats', 'Query ConnectSecure asset stats report.', '/r/report_queries/asset_stats'),
+  // ---- read (non-sensitive) ----
+  listTool('connectsecure_list_companies', 'List ConnectSecure companies.', '/r/company/companies', 'read'),
+  getByIdTool('connectsecure_get_company', 'Get one ConnectSecure company by id.', '/r/company/companies', 'read'),
+  listTool('connectsecure_list_company_stats', 'List ConnectSecure company stats.', '/r/company/company_stats', 'read'),
+  listTool('connectsecure_list_agents', 'List ConnectSecure agents.', '/r/company/agents', 'read'),
+  getByIdTool('connectsecure_get_agent', 'Get one ConnectSecure agent by id.', '/r/company/agents', 'read'),
+  listTool('connectsecure_query_asset_stats', 'Query ConnectSecure asset stats report (aggregates).', '/r/report_queries/asset_stats', 'read'),
+  listTool('connectsecure_query_problems_summary', 'Query ConnectSecure problems summary report.', '/r/report_queries/problems_summary', 'read'),
+  listTool('connectsecure_query_risk_score', 'Query ConnectSecure risk score report.', '/r/report_queries/risk_score', 'read'),
+
+  // ---- admin reads (customer asset / vulnerability detail) ----
+  listTool('connectsecure_list_asset_view', 'List ConnectSecure asset view rows.', '/r/asset/asset_view', 'admin'),
+  getByIdTool('connectsecure_get_asset_view', 'Get one ConnectSecure asset view row by id.', '/r/asset/asset_view', 'admin'),
+  listTool('connectsecure_query_assets', 'Query ConnectSecure assets report.', '/r/report_queries/assets', 'admin'),
   listTool(
     'connectsecure_query_vulnerabilities_details',
     'Query ConnectSecure vulnerability details report.',
     '/r/report_queries/vulnerabilities_details',
+    'admin',
   ),
   listTool(
     'connectsecure_query_asset_wise_vulnerabilities',
     'Query ConnectSecure asset-wise vulnerabilities report.',
     '/r/report_queries/asset_wise_vulnerabilities',
+    'admin',
   ),
-  listTool('connectsecure_query_problems_summary', 'Query ConnectSecure problems summary report.', '/r/report_queries/problems_summary'),
   listTool(
     'connectsecure_query_sw_problems_remediations',
     'Query ConnectSecure software problems and remediations view.',
     '/r/report_queries/sw_problems_remediations_view',
+    'admin',
   ),
-  listTool('connectsecure_query_risk_score', 'Query ConnectSecure risk score report.', '/r/report_queries/risk_score'),
 
-  // ---- write (v1; Jev tiers pending — not forced to admin) ----
-  writeTool('connectsecure_save_company', 'Create or update a ConnectSecure company.', '/w/company/companies'),
-  writeTool('connectsecure_save_discovery_settings', 'Save ConnectSecure discovery settings (scan targeting).', '/w/company/discovery_settings'),
-  writeTool('connectsecure_save_scheduler', 'Save a ConnectSecure scan schedule.', '/w/company/scheduler'),
-  writeTool('connectsecure_external_scan', 'Trigger a ConnectSecure external scan.', '/w/company/external_scan'),
-  writeTool(
+  // ---- admin writes ----
+  adminWriteTool('connectsecure_save_company', 'Create or update a ConnectSecure company.', '/w/company/companies'),
+  adminWriteTool('connectsecure_save_discovery_settings', 'Save ConnectSecure discovery settings (scan targeting).', '/w/company/discovery_settings'),
+  adminWriteTool('connectsecure_save_scheduler', 'Save a ConnectSecure scan schedule.', '/w/company/scheduler'),
+  adminWriteTool('connectsecure_external_scan', 'Trigger a ConnectSecure external scan.', '/w/company/external_scan'),
+  adminWriteTool(
     'connectsecure_save_suppress_vulnerability',
     'Create or update a ConnectSecure vulnerability suppression.',
     '/w/asset/suppress_vulnerability',
@@ -216,6 +227,11 @@ export const ALL_TOOL_DEFS: readonly ToolDef[] = [
     '/w/company/remove_schedule',
   ),
 ];
+
+/** Stable name → tier map for tests and docs. Every shipped tool must appear. */
+export const TOOL_TIER_MAP: Readonly<Record<string, ToolTier>> = Object.freeze(
+  Object.fromEntries(ALL_TOOL_DEFS.map((d) => [d.tool.name, d.tier])) as Record<string, ToolTier>,
+);
 
 /** Tools that store scan credentials — deliberately excluded from tools/list. */
 export const EXCLUDED_SENSITIVE = [

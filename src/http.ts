@@ -7,11 +7,18 @@ import {
   runWithCredentials,
   TENANT_NAME_HEADER,
 } from './client.js';
-import { lockGatewayMode, MAX_BODY_BYTES, narrowTiers, parseAuthMode, TOOL_TIERS_HEADER, type AuthMode } from './config.js';
+import {
+  lockGatewayMode,
+  MAX_BODY_BYTES,
+  parseAuthMode,
+  requireTierHeader,
+  TOOL_TIERS_HEADER,
+  type AuthMode,
+} from './config.js';
 import { verifyS2sHeader, S2S_HEADER } from './s2s-verify.js';
 import { createServer } from './server.js';
 import { getDefaultToolset, toolsetForTiers } from './tools/index.js';
-import type { ConnectSecureCredentials } from './types.js';
+import type { ConnectSecureCredentials, ToolTier } from './types.js';
 import { logger } from './utils/logger.js';
 
 /**
@@ -19,7 +26,8 @@ import { logger } from './utils/logger.js';
  * - refuses to start without a real CONDUIT_S2S_SECRET (>= 32 chars, not a
  *   known placeholder) unless MCP_ALLOW_INSECURE_DEV=1, which binds 127.0.0.1 only;
  * - AUTH_MODE=gateway takes credentials only from X-ConnectSecure-* headers;
- * - X-Conduit-Tool-Tiers can only narrow CONNECTSECURE_TOOL_TIERS for one request.
+ * - X-Conduit-Tool-Tiers is required on /mcp and can only narrow
+ *   CONNECTSECURE_TOOL_TIERS; missing/empty/unknown-only headers fail closed.
  */
 
 const LOOPBACK_HOST = '127.0.0.1';
@@ -230,12 +238,7 @@ export async function startHttpServer(config: HttpConfig = resolveHttpConfig()):
       return;
     }
 
-    const handle = async () => {
-      const requested = tierHeader(req);
-      const tiers = narrowTiers(toolset.tiers, requested);
-      if (requested !== undefined && tiers.size < toolset.tiers.size) {
-        logger.debug('Tool tiers narrowed by header', { configured: [...toolset.tiers], effective: [...tiers] });
-      }
+    const handle = async (tiers: ReadonlySet<ToolTier>) => {
       const server = createServer(toolsetForTiers(tiers));
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on('close', () => {
@@ -247,6 +250,15 @@ export async function startHttpServer(config: HttpConfig = resolveHttpConfig()):
     };
 
     try {
+      const tierResult = requireTierHeader(toolset.tiers, tierHeader(req));
+      if (!tierResult.ok) {
+        sendJson(res, 400, { error: tierResult.error });
+        return;
+      }
+      if (tierResult.tiers.size < toolset.tiers.size) {
+        logger.debug('Tool tiers narrowed by header', { configured: [...toolset.tiers], effective: [...tierResult.tiers] });
+      }
+
       if (config.authMode === 'gateway') {
         const creds = gatewayCredentials(req);
         if (!creds) {
@@ -256,10 +268,10 @@ export async function startHttpServer(config: HttpConfig = resolveHttpConfig()):
           });
           return;
         }
-        await runWithCredentials(creds, handle);
+        await runWithCredentials(creds, () => handle(tierResult.tiers));
         return;
       }
-      await handle();
+      await handle(tierResult.tiers);
     } catch (err) {
       logger.error('Unhandled MCP request error', { errorType: err instanceof Error ? err.constructor.name : typeof err });
       sendJson(res, 500, { jsonrpc: '2.0', error: { code: -32603, message: 'Internal error' }, id: null });

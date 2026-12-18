@@ -75,8 +75,8 @@ describe('S2S / startup', () => {
       expect(health.status).toBe(200);
       expect(await health.json()).toMatchObject({ status: 'ok' });
 
-      // Valid S2S but missing ConnectSecure headers → 401 credentials.
-      const noCreds = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      // Valid S2S but missing tier header → 400 fail closed (before credential check).
+      const noTiers = await fetch(`http://127.0.0.1:${port}/mcp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -84,8 +84,47 @@ describe('S2S / startup', () => {
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       });
+      expect(noTiers.status).toBe(400);
+      expect(await noTiers.text()).toMatch(/X-Conduit-Tool-Tiers/);
+
+      // Valid S2S + tiers but missing ConnectSecure headers → 401 credentials.
+      const noCreds = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Gateway-S2S': mintS2s(FAKE_S2S_SECRET),
+          'X-Conduit-Tool-Tiers': 'read',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
       expect(noCreds.status).toBe(401);
       expect(await noCreds.text()).toMatch(/X-ConnectSecure/);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    }
+  });
+
+  it('rejects unknown-only X-Conduit-Tool-Tiers', async () => {
+    const port = await freePort();
+    const server = await startHttpServer({
+      s2sSecret: FAKE_S2S_SECRET,
+      host: '127.0.0.1',
+      port,
+      authMode: 'gateway',
+      allowedHosts: null,
+    });
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Gateway-S2S': mintS2s(FAKE_S2S_SECRET),
+          'X-Conduit-Tool-Tiers': 'write,pending',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      expect(res.status).toBe(400);
+      expect(await res.text()).toMatch(/names no enabled tiers/);
     } finally {
       await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     }
