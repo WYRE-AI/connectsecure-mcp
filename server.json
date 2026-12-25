@@ -1,0 +1,87 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.WYRE-AI/connectsecure-mcp",
+  "title": "ConnectSecure",
+  "description": "MCP server for ConnectSecure (CyberCNS): companies, agents, assets, and vulnerabilities.",
+  "repository": {
+    "url": "https://github.com/WYRE-AI/connectsecure-mcp",
+    "source": "github"
+  },
+  "version": "0.0.0",
+  "websiteUrl": "https://github.com/WYRE-AI/connectsecure-mcp",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/wyre-ai/connectsecure-mcp:0.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "CONNECTSECURE_POD_URL",
+          "description": "ConnectSecure pod origin, e.g. https://podNNN.myconnectsecure.com (https on port 443).",
+          "isRequired": true,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "CONNECTSECURE_TENANT_NAME",
+          "description": "ConnectSecure tenant name.",
+          "isRequired": true,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "CONNECTSECURE_CLIENT_ID",
+          "description": "ConnectSecure API client id.",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "CONNECTSECURE_CLIENT_SECRET",
+          "description": "ConnectSecure API client secret.",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "CONNECTSECURE_ALLOWED_POD_HOSTS",
+          "description": "Optional comma-separated exact on-prem pod hostnames. Cloud pods under *.myconnectsecure.com are always allowed.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "CONNECTSECURE_TOOL_TIERS",
+          "description": "Comma-separated tool tiers: read, admin, destructive. Default read,admin. X-Conduit-Tool-Tiers can only narrow this set.",
+          "isRequired": false,
+          "default": "read,admin",
+          "format": "string"
+        },
+        {
+          "name": "MCP_TRANSPORT",
+          "description": "Set to 'stdio' for local CLI use; the image defaults to 'http' for gateway hosting.",
+          "isRequired": true,
+          "default": "stdio",
+          "format": "string",
+          "value": "stdio"
+        },
+        {
+          "name": "AUTH_MODE",
+          "description": "Credential source: 'env' reads CONNECTSECURE_* credentials locally; 'gateway' expects X-ConnectSecure-* headers from the WYRE MCP Gateway.",
+          "isRequired": true,
+          "default": "env",
+          "format": "string",
+          "value": "env"
+        },
+        {
+          "name": "LOG_LEVEL",
+          "description": "Log verbosity: debug, info, warn, error",
+          "isRequired": false,
+          "default": "info",
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
