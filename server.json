@@ -53,9 +53,16 @@
         },
         {
           "name": "CONNECTSECURE_TOOL_TIERS",
-          "description": "Comma-separated tool tiers: read, admin, destructive. Default read,admin. X-Conduit-Tool-Tiers can only narrow this set.",
+          "description": "Comma-separated tool tiers: read, admin, destructive. Default read,admin. Destructive tools also require CONNECTSECURE_ENABLE_DESTRUCTIVE=true. X-Conduit-Tool-Tiers can only narrow this set.",
           "isRequired": false,
           "default": "read,admin",
+          "format": "string"
+        },
+        {
+          "name": "CONNECTSECURE_ENABLE_DESTRUCTIVE",
+          "description": "Set to true to allow destructive tools that are listed in CONNECTSECURE_TOOL_TIERS. Default false.",
+          "isRequired": false,
+          "default": "false",
           "format": "string"
         },
         {
